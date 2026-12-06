@@ -88,12 +88,14 @@ for the expected files and verification information.
 
 ### Dataset availability
 
-The `IRSTD_Combined_512` dataset will be released through Baidu Netdisk. The
-download link and extraction code below are placeholders and will be replaced
-after the dataset archive is finalized.
+The datasets used in this project will be released through Baidu Netdisk. The
+download links and extraction codes below are placeholders and will be replaced
+after the archives are finalized.
 
-- Baidu Netdisk: [https://pan.baidu.com/s/PLACEHOLDER](https://pan.baidu.com/s/PLACEHOLDER)
-- Extraction code: `XXXX`
+| Dataset | Baidu Netdisk | Extraction code |
+|---|---|---|
+| IRSTD_Combined_512 | [Download (coming soon)](https://pan.baidu.com/s/PLACEHOLDER_IRSTD) | `XXXX` |
+| Cleaned FLIR ADAS v2 | [Download (coming soon)](https://pan.baidu.com/s/PLACEHOLDER_FLIR) | `XXXX` |
 
 Place the extracted datasets in the following directories:
 

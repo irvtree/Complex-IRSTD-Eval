@@ -12,7 +12,7 @@ fixed splits, annotations, and checksums are in
 
 The dataset archive will be released through Baidu Netdisk:
 
-- Download: [https://pan.baidu.com/s/PLACEHOLDER](https://pan.baidu.com/s/PLACEHOLDER)
+- Download: [coming soon](https://pan.baidu.com/s/PLACEHOLDER_IRSTD)
 - Extraction code: `XXXX`
 
 The link and extraction code are placeholders and will be replaced after the
@@ -22,8 +22,14 @@ obtained source datasets with
 
 ## FLIR ADAS
 
-FLIR images and generated preprocessing domains are not stored in the
-repository. Users obtain the source dataset through its official channel and
-run `tools/prepare_flir.py`, followed by the raw or matched-domain preparation
-script. Small validation and category-mapping summaries are retained under
-`dataset_metadata/flir_adas`.
+The cleaned FLIR ADAS v2 dataset used by the high-dynamic-range preprocessing
+experiments will also be released through Baidu Netdisk:
+
+- Download: [coming soon](https://pan.baidu.com/s/PLACEHOLDER_FLIR)
+- Extraction code: `XXXX`
+
+The link and extraction code are placeholders. Generated preprocessing domains
+are not stored in the repository and can be reproduced with
+`tools/prepare_flir_raw_variant.py` and
+`tools/prepare_flir_matched_variant.py`. Validation and category-mapping
+summaries are retained under `dataset_metadata/flir_adas`.
