@@ -1,0 +1,21 @@
+diff --git a/ultralytics/models/yolo/detect/val.py b/ultralytics/models/yolo/detect/val.py
+index 0823f75..18720d2 100644
+--- a/ultralytics/models/yolo/detect/val.py
++++ b/ultralytics/models/yolo/detect/val.py
+@@ -184,7 +184,15 @@ class DetectionValidator(BaseValidator):
+         stats.pop("target_img", None)
+         if len(stats) and stats["tp"].any():
+             self.metrics.process(**stats)
+-        return self.metrics.results_dict
++        results = self.metrics.results_dict
++        class_results = {
++            int(class_id): self.metrics.class_result(i)
++            for i, class_id in enumerate(self.metrics.ap_class_index)
++        }
++        for class_id, name in self.names.items():
++            values = class_results.get(int(class_id))
++            results[f"metrics/mAP50-95({name})"] = float(values[3]) if values is not None else 0.0
++        return results
+ 
+     def print_results(self):
+         """Prints training/validation set metrics per class."""

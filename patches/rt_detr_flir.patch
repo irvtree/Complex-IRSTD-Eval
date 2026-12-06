@@ -1,0 +1,232 @@
+diff --git a/rtdetr_pytorch/src/data/coco/coco_eval.py b/rtdetr_pytorch/src/data/coco/coco_eval.py
+index 2d629f5..8ca0d3a 100644
+--- a/rtdetr_pytorch/src/data/coco/coco_eval.py
++++ b/rtdetr_pytorch/src/data/coco/coco_eval.py
+@@ -35,6 +35,7 @@ class CocoEvaluator(object):
+ 
+         self.img_ids = []
+         self.eval_imgs = {k: [] for k in iou_types}
++        self.results = {k: [] for k in iou_types}
+ 
+     def update(self, predictions):
+         img_ids = list(np.unique(list(predictions.keys())))
+@@ -42,6 +43,7 @@ class CocoEvaluator(object):
+ 
+         for iou_type in self.iou_types:
+             results = self.prepare(predictions, iou_type)
++            self.results[iou_type].extend(results)
+ 
+             # suppress pycocotools prints
+             with open(os.devnull, 'w') as devnull:
+@@ -57,6 +59,10 @@ class CocoEvaluator(object):
+ 
+     def synchronize_between_processes(self):
+         for iou_type in self.iou_types:
++            gathered_results = dist.all_gather(self.results[iou_type])
++            self.results[iou_type] = [
++                result for process_results in gathered_results for result in process_results
++            ]
+             self.eval_imgs[iou_type] = np.concatenate(self.eval_imgs[iou_type], 2)
+             create_common_coco_eval(self.coco_eval[iou_type], self.img_ids, self.eval_imgs[iou_type])
+ 
+@@ -266,4 +272,3 @@ def evaluate(self):
+ #################################################################
+ # end of straight copy from pycocotools, just removing the prints
+ #################################################################
+-
+diff --git a/rtdetr_pytorch/src/data/transforms.py b/rtdetr_pytorch/src/data/transforms.py
+index 13f469e..1979551 100644
+--- a/rtdetr_pytorch/src/data/transforms.py
++++ b/rtdetr_pytorch/src/data/transforms.py
+@@ -106,6 +106,43 @@ class PadToSize(T.Pad):
+         return outputs
+ 
+ 
++@register
++class CenterLetterBox:
++    """Resize without distortion and center-pad images and boxes to a square."""
++
++    def __init__(self, size=640, fill=0) -> None:
++        self.size = int(size)
++        self.fill = fill
++
++    def __call__(self, *inputs: Any) -> Any:
++        sample = inputs[0] if len(inputs) == 1 else inputs
++        image, target = sample
++        height, width = F.get_spatial_size(image)
++        scale = min(self.size / width, self.size / height)
++        resized_width = min(self.size, int(round(width * scale)))
++        resized_height = min(self.size, int(round(height * scale)))
++
++        if (resized_height, resized_width) != (height, width):
++            resize_op = T.Resize((resized_height, resized_width), antialias=True)
++            image, target = resize_op(image, target)
++
++        pad_width = self.size - resized_width
++        pad_height = self.size - resized_height
++        left = pad_width // 2
++        top = pad_height // 2
++        right = pad_width - left
++        bottom = pad_height - top
++        pad_op = T.Pad([left, top, right, bottom], fill=self.fill)
++        image, target = pad_op(image, target)
++
++        target["size"] = torch.tensor([self.size, self.size])
++        target["letterbox_padding"] = torch.tensor(
++            [left, top, right, bottom], dtype=torch.float32
++        )
++        target["letterbox_scale"] = torch.tensor(scale, dtype=torch.float32)
++        return image, target
++
++
+ @register
+ class RandomIoUCrop(T.RandomIoUCrop):
+     def __init__(self, min_scale: float = 0.3, max_scale: float = 1, min_aspect_ratio: float = 0.5, max_aspect_ratio: float = 2, sampler_options: Optional[List[float]] = None, trials: int = 40, p: float = 1.0):
+diff --git a/rtdetr_pytorch/src/solver/det_engine.py b/rtdetr_pytorch/src/solver/det_engine.py
+index fbca083..8a0c128 100644
+--- a/rtdetr_pytorch/src/solver/det_engine.py
++++ b/rtdetr_pytorch/src/solver/det_engine.py
+@@ -9,8 +9,10 @@ import math
+ import os
+ import sys
+ import pathlib
++import json
+ from typing import Iterable
+ 
++import numpy as np
+ import torch
+ import torch.amp 
+ 
+@@ -18,6 +20,26 @@ from src.data import CocoEvaluator
+ from src.misc import (MetricLogger, SmoothedValue, reduce_dict)
+ 
+ 
++def undo_letterbox(results, targets):
++    for result, target in zip(results, targets):
++        if "letterbox_padding" not in target:
++            continue
++        boxes = result["boxes"]
++        padding = target["letterbox_padding"].to(boxes)
++        scale = target["letterbox_scale"].to(boxes)
++        left, top = padding[0], padding[1]
++        boxes = boxes - torch.stack([left, top, left, top])
++        boxes = boxes / scale
++        orig_width, orig_height = target["orig_size"].to(boxes)
++        boxes[:, 0::2].clamp_(0, orig_width)
++        boxes[:, 1::2].clamp_(0, orig_height)
++        keep = (boxes[:, 2] > boxes[:, 0]) & (boxes[:, 3] > boxes[:, 1])
++        result["boxes"] = boxes[keep]
++        result["scores"] = result["scores"][keep]
++        result["labels"] = result["labels"][keep]
++    return results
++
++
+ def train_one_epoch(model: torch.nn.Module, criterion: torch.nn.Module,
+                     data_loader: Iterable, optimizer: torch.optim.Optimizer,
+                     device: torch.device, epoch: int, max_norm: float = 0, **kwargs):
+@@ -133,8 +155,9 @@ def evaluate(model: torch.nn.Module, criterion: torch.nn.Module, postprocessors,
+         #                      **loss_dict_reduced_unscaled)
+         # metric_logger.update(class_error=loss_dict_reduced['class_error'])
+ 
+-        orig_target_sizes = torch.stack([t["orig_size"] for t in targets], dim=0)        
+-        results = postprocessors(outputs, orig_target_sizes)
++        model_target_sizes = torch.stack([t["size"] for t in targets], dim=0)
++        results = postprocessors(outputs, model_target_sizes)
++        results = undo_letterbox(results, targets)
+         # results = postprocessors(outputs, targets)
+ 
+         # if 'segm' in postprocessors.keys():
+@@ -166,6 +189,13 @@ def evaluate(model: torch.nn.Module, criterion: torch.nn.Module, postprocessors,
+     if coco_evaluator is not None:
+         coco_evaluator.accumulate()
+         coco_evaluator.summarize()
++        is_main_process = not torch.distributed.is_initialized() or torch.distributed.get_rank() == 0
++        if output_dir and is_main_process and 'bbox' in coco_evaluator.coco_eval:
++            prediction_dir = pathlib.Path(output_dir) / 'predictions'
++            prediction_dir.mkdir(parents=True, exist_ok=True)
++            annotations = coco_evaluator.results['bbox']
++            with (prediction_dir / 'coco_predictions.json').open('w') as handle:
++                json.dump(annotations, handle)
+ 
+     # panoptic_res = None
+     # if panoptic_evaluator is not None:
+@@ -175,7 +205,14 @@ def evaluate(model: torch.nn.Module, criterion: torch.nn.Module, postprocessors,
+     # stats = {k: meter.global_avg for k, meter in metric_logger.meters.items()}
+     if coco_evaluator is not None:
+         if 'bbox' in iou_types:
+-            stats['coco_eval_bbox'] = coco_evaluator.coco_eval['bbox'].stats.tolist()
++            bbox_evaluator = coco_evaluator.coco_eval['bbox']
++            stats['coco_eval_bbox'] = bbox_evaluator.stats.tolist()
++            precision = bbox_evaluator.eval['precision']
++            for index, category_id in enumerate(bbox_evaluator.params.catIds):
++                values = precision[:, :, index, 0, -1]
++                values = values[values > -1]
++                category_name = bbox_evaluator.cocoGt.cats[category_id]['name']
++                stats[f'coco_eval_AP_{category_name}'] = [float(np.mean(values)) if values.size else float('nan')]
+         if 'segm' in iou_types:
+             stats['coco_eval_masks'] = coco_evaluator.coco_eval['segm'].stats.tolist()
+             
+@@ -185,6 +222,3 @@ def evaluate(model: torch.nn.Module, criterion: torch.nn.Module, postprocessors,
+     #     stats['PQ_st'] = panoptic_res["Stuff"]
+ 
+     return stats, coco_evaluator
+-
+-
+-
+diff --git a/rtdetr_pytorch/src/solver/det_solver.py b/rtdetr_pytorch/src/solver/det_solver.py
+index d0a0a84..ec6e1db 100644
+--- a/rtdetr_pytorch/src/solver/det_solver.py
++++ b/rtdetr_pytorch/src/solver/det_solver.py
+@@ -54,14 +54,15 @@ class DetSolver(BaseSolver):
+             )
+ 
+             # TODO 
++            current_map = test_stats['coco_eval_bbox'][0]
++            is_best = 'coco_eval_bbox' not in best_stat or current_map > best_stat['coco_eval_bbox']
+             for k in test_stats.keys():
+-                if k in best_stat:
+-                    best_stat['epoch'] = epoch if test_stats[k][0] > best_stat[k] else best_stat['epoch']
+-                    best_stat[k] = max(best_stat[k], test_stats[k][0])
+-                else:
+-                    best_stat['epoch'] = epoch
+-                    best_stat[k] = test_stats[k][0]
++                best_stat[k] = max(best_stat.get(k, float('-inf')), test_stats[k][0])
++            if is_best:
++                best_stat['epoch'] = epoch
+             print('best_stat: ', best_stat)
++            if is_best and self.output_dir:
++                dist.save_on_master(self.state_dict(epoch), self.output_dir / 'checkpoint_best.pth')
+ 
+ 
+             log_stats = {**{f'train_{k}': v for k, v in train_stats.items()},
+diff --git a/rtdetr_pytorch/tools/train.py b/rtdetr_pytorch/tools/train.py
+index 31b31ef..3d0d0a6 100644
+--- a/rtdetr_pytorch/tools/train.py
++++ b/rtdetr_pytorch/tools/train.py
+@@ -21,12 +21,14 @@ def main(args, ) -> None:
+     assert not all([args.tuning, args.resume]), \
+         'Only support from_scrach or resume or tuning at one time'
+ 
+-    cfg = YAMLConfig(
+-        args.config,
+-        resume=args.resume, 
++    overrides = dict(
++        resume=args.resume,
+         use_amp=args.amp,
+-        tuning=args.tuning
++        tuning=args.tuning,
+     )
++    if args.output_dir:
++        overrides['output_dir'] = args.output_dir
++    cfg = YAMLConfig(args.config, **overrides)
+ 
+     solver = TASKS[cfg.yaml_cfg['task']](cfg)
+     
+@@ -45,6 +47,7 @@ if __name__ == '__main__':
+     parser.add_argument('--test-only', action='store_true', default=False,)
+     parser.add_argument('--amp', action='store_true', default=False,)
+     parser.add_argument('--seed', type=int, help='seed',)
++    parser.add_argument('--output-dir', type=str, help='override the configured output directory')
+     args = parser.parse_args()
+ 
+     main(args)

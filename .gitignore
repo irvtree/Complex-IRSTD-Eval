@@ -1,0 +1,49 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+.idea/
+.vscode/
+.DS_Store
+
+# Fetched upstream repositories and separately distributed datasets
+/models/
+/third_party/
+/datasets/
+
+# Runtime artifacts
+/logs/
+/outputs/
+/runs/
+/reports/
+/weights/
+/dataset_metadata/irstd_combined_512/checksums.sha256
+/checkpoints/
+/predictions/
+
+# Archives and model binaries must never enter Git history
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+*.7z
+*.pt
+*.pth
+*.pkl
+*.ckpt
+*.onnx
+*.engine
+*.safetensors
+*.npy
+*.npz
+
+# Native build products
+*.so
+*.o
+*.a
+build/
+dist/
+*.egg-info/

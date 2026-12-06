@@ -1,0 +1,62 @@
+__include__: [
+  '../dataset/flir_detection.yml',
+  '../runtime.yml',
+  './include/dataloader.yml',
+  './include/optimizer.yml',
+  './include/rtdetr_r50vd.yml',
+]
+
+output_dir: ../../../logs/rt_detr_flir
+checkpoint_step: 1
+
+PResNet:
+  depth: 18
+  freeze_at: -1
+  freeze_norm: False
+  # The full COCO checkpoint is loaded with -t; avoid a second backbone download.
+  pretrained: False
+
+HybridEncoder:
+  in_channels: [128, 256, 512]
+  hidden_dim: 256
+  expansion: 0.5
+
+RTDETRTransformer:
+  eval_idx: -1
+  num_decoder_layers: 3
+  num_denoising: 100
+
+# Thermal JPGs are grayscale replicated to RGB by the dataset loader. Keep
+# geometry augmentation but avoid RGB photometric distortion that can introduce
+# artificial channel differences.
+train_dataloader:
+  dataset:
+    transforms:
+      ops:
+        - {type: RandomZoomOut, fill: 0}
+        - {type: RandomIoUCrop, p: 0.8}
+        - {type: SanitizeBoundingBox, min_size: 1}
+        - {type: RandomHorizontalFlip}
+        - {type: CenterLetterBox, size: 640, fill: 0}
+        - {type: ToImageTensor}
+        - {type: ConvertDtype}
+        - {type: SanitizeBoundingBox, min_size: 1}
+        - {type: ConvertBox, out_fmt: 'cxcywh', normalize: True}
+
+val_dataloader:
+  dataset:
+    transforms:
+      ops:
+        - {type: CenterLetterBox, size: 640, fill: 0}
+        - {type: ToImageTensor}
+        - {type: ConvertDtype}
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^(?=.*backbone)(?=.*norm).*$', lr: 0.00001, weight_decay: 0.}
+    - {params: '^(?=.*backbone)(?!.*norm).*$', lr: 0.00001}
+    - {params: '^(?=.*(?:encoder|decoder))(?=.*(?:norm|bias)).*$', weight_decay: 0.}
+  lr: 0.0001
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001

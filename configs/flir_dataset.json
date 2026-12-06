@@ -1,0 +1,17 @@
+{
+  "splits": {
+    "train": {
+      "images": "images/train",
+      "annotations": "annotations/instances_train.json"
+    },
+    "val": {
+      "images": "images/val",
+      "annotations": "annotations/instances_val.json"
+    },
+    "test": {
+      "images": "images/test",
+      "annotations": "annotations/instances_test.json",
+      "optional": true
+    }
+  }
+}

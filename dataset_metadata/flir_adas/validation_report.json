@@ -1,0 +1,43 @@
+{
+  "categories": [
+    {
+      "id": 0,
+      "name": "person",
+      "supercategory": "object"
+    },
+    {
+      "id": 1,
+      "name": "bike",
+      "supercategory": "object"
+    },
+    {
+      "id": 2,
+      "name": "car",
+      "supercategory": "object"
+    }
+  ],
+  "splits": {
+    "train": {
+      "images": 10742,
+      "annotations": 131336,
+      "invalid_boxes_removed": 0,
+      "duplicate_boxes_removed": 2,
+      "class_counts": {
+        "0": 50477,
+        "1": 7237,
+        "2": 73622
+      }
+    },
+    "val": {
+      "images": 1144,
+      "annotations": 11768,
+      "invalid_boxes_removed": 0,
+      "duplicate_boxes_removed": 5,
+      "class_counts": {
+        "0": 4470,
+        "1": 170,
+        "2": 7128
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "parent_dataset": "datasets/IRSTD_Combined",
+  "output_dataset": "datasets/IRSTD_Combined_512",
+  "output_size": [
+    512,
+    512
+  ],
+  "image_resampling": "PIL bilinear",
+  "mask_resampling": "target-preserving binary area resize",
+  "samples": 4652,
+  "component_count_changed_samples": 0,
+  "component_count_delta": 0,
+  "positive_samples_lost": 0
+}

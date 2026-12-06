@@ -1,0 +1,32 @@
+task: detection
+
+num_classes: 3
+remap_mscoco_category: False
+
+train_dataloader:
+  type: DataLoader
+  dataset:
+    type: CocoDetection
+    img_folder: ../../../datasets/FLIR_ADAS/processed/images/train/
+    ann_file: ../../../datasets/FLIR_ADAS/processed/annotations/instances_train.json
+    transforms:
+      type: Compose
+      ops: ~
+  shuffle: True
+  batch_size: 4
+  num_workers: 4
+  drop_last: True
+
+val_dataloader:
+  type: DataLoader
+  dataset:
+    type: CocoDetection
+    img_folder: ../../../datasets/FLIR_ADAS/processed/images/val/
+    ann_file: ../../../datasets/FLIR_ADAS/processed/annotations/instances_val.json
+    transforms:
+      type: Compose
+      ops: ~
+  shuffle: False
+  batch_size: 4
+  num_workers: 4
+  drop_last: False

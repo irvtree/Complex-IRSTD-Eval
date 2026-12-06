@@ -1,0 +1,12 @@
+{
+  "splits": {
+    "train": {
+      "images": "images_thermal_train",
+      "annotations": "images_thermal_train/coco.json"
+    },
+    "val": {
+      "images": "images_thermal_val",
+      "annotations": "images_thermal_val/coco.json"
+    }
+  }
+}

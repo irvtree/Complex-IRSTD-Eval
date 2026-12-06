@@ -1,0 +1,23 @@
+name: irstd_mim_istd
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pytorch=2.4
+  - torchvision=0.19
+  - pytorch-cuda=12.4
+  - numpy=1.26
+  - pillow
+  - tqdm
+  - pytest
+  - pip
+  - pip:
+      - einops==0.8.1
+      - huggingface-hub==0.36.0
+      - ninja==1.11.1.4
+      - timm==0.4.12
+      - tokenizers==0.15.2
+      - transformers==4.39.3
+      - ultralytics-thop==2.0.20

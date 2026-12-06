@@ -1,0 +1,84 @@
+diff --git a/ultralytics/nn/modules/__init__.py b/ultralytics/nn/modules/__init__.py
+index a840c5a..c47df06 100644
+--- a/ultralytics/nn/modules/__init__.py
++++ b/ultralytics/nn/modules/__init__.py
+@@ -69,6 +69,7 @@ from .conv import (
+     Focus,
+     GhostConv,
+     LightConv,
++    PConv,
+     RepConv,
+     SpatialAttention,
+ )
+@@ -88,6 +89,7 @@ from .transformer import (
+ 
+ __all__ = (
+     "Conv",
++    "PConv",
+     "Conv2",
+     "LightConv",
+     "RepConv",
+diff --git a/ultralytics/nn/modules/conv.py b/ultralytics/nn/modules/conv.py
+index aaa70f5..7f73cdc 100644
+--- a/ultralytics/nn/modules/conv.py
++++ b/ultralytics/nn/modules/conv.py
+@@ -9,6 +9,7 @@ import torch.nn as nn
+ 
+ __all__ = (
+     "Conv",
++    "PConv",
+     "Conv2",
+     "LightConv",
+     "DWConv",
+@@ -54,6 +55,31 @@ class Conv(nn.Module):
+         return self.act(self.conv(x))
+ 
+ 
++class PConv(nn.Module):
++    """Pinwheel-shaped convolution with four asymmetric directional branches."""
++
++    def __init__(self, c1, c2, k=3, s=1):
++        """Initialize a pinwheel convolution from input/output channels, kernel length and stride."""
++        super().__init__()
++        if c2 % 4:
++            raise ValueError(f"PConv output channels must be divisible by 4, got {c2}")
++        padding = ((k, 0, 1, 0), (0, k, 0, 1), (0, 1, k, 0), (1, 0, 0, k))
++        self.pad = nn.ModuleList(nn.ZeroPad2d(item) for item in padding)
++        self.conv_w = Conv(c1, c2 // 4, (1, k), s=s, p=0)
++        self.conv_h = Conv(c1, c2 // 4, (k, 1), s=s, p=0)
++        self.fuse = Conv(c2, c2, 2, s=1, p=0)
++
++    def forward(self, x):
++        """Apply four directional branches and fuse their concatenated features."""
++        features = (
++            self.conv_w(self.pad[0](x)),
++            self.conv_w(self.pad[1](x)),
++            self.conv_h(self.pad[2](x)),
++            self.conv_h(self.pad[3](x)),
++        )
++        return self.fuse(torch.cat(features, dim=1))
++
++
+ class Conv2(Conv):
+     """Simplified RepConv module with Conv fusing."""
+ 
+diff --git a/ultralytics/nn/tasks.py b/ultralytics/nn/tasks.py
+index 4ae6dba..934c75e 100644
+--- a/ultralytics/nn/tasks.py
++++ b/ultralytics/nn/tasks.py
+@@ -50,6 +50,7 @@ from ultralytics.nn.modules import (
+     HGStem,
+     ImagePoolingAttn,
+     Pose,
++    PConv,
+     RepC3,
+     RepConv,
+     RepNCSPELAN4,
+@@ -965,6 +966,7 @@ def parse_model(d, ch, verbose=True):  # model_dict, input_channels(3)
+         if m in {
+             Classify,
+             Conv,
++            PConv,
+             ConvTranspose,
+             GhostConv,
+             Bottleneck,

@@ -1,0 +1,30 @@
+{
+  "dataset": {
+    "name": "FLIR ADAS v2",
+    "classes": ["person", "bike", "car"],
+    "train_images": 10742,
+    "evaluation_images": 1144,
+    "input": "centered 640x640 letterbox from 640x512 source images"
+  },
+  "evaluation": {
+    "confidence": 0.001,
+    "max_detections": 300,
+    "metric": "COCO AP/AR with shared category mapping",
+    "seed": 42
+  },
+  "preprocessing": {
+    "minmax_linear": {},
+    "percentile_p01_p99": {"low_percentile": 1.0, "high_percentile": 99.0},
+    "gamma_exp05": {"gamma": 0.5},
+    "clahe_clip2_tile8": {"clip_limit": 2.0, "tile_grid_size": 8},
+    "guided_filter_dde": {"radius": 8, "epsilon": 0.0004, "plateau_factor": 4.0, "detail_gain": 2.0},
+    "gradient_domain_zhang2014": {"alpha_percentile": 90.0, "beta": 0.85, "gain_min": 0.25, "gain_max": 4.0, "lambda": 0.2},
+    "drce_loc_2023": {"block_size": 64, "bias": 256.0, "gaussian_sigma": 32.0, "guided_radius": 2, "guided_epsilon": 0.0004, "global_bias": 256.0, "brightness": 128.0, "global_weight": 0.5, "detail_gain": 2.0},
+    "fieldscale": {"max_diff": 100.0, "min_diff": 100.0, "iterations": 7, "gamma": 1.5}
+  },
+  "detectors": {
+    "yolov8_pconv": {"epochs": 100, "batch_size": 16, "input_size": 640},
+    "rtdetr_r18": {"epochs": 72, "input_size": 640},
+    "additional_frozen_detector_evaluation": ["YOLOv8-s", "DQ-DETR", "RT-DETR-R18"]
+  }
+}
