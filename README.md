@@ -86,6 +86,15 @@ for the expected files and verification information.
 
 ## Data preparation
 
+### Dataset availability
+
+The `IRSTD_Combined_512` dataset will be released through Baidu Netdisk. The
+download link and extraction code below are placeholders and will be replaced
+after the dataset archive is finalized.
+
+- Baidu Netdisk: [https://pan.baidu.com/s/PLACEHOLDER](https://pan.baidu.com/s/PLACEHOLDER)
+- Extraction code: `XXXX`
+
 Place the extracted datasets in the following directories:
 
 ```text

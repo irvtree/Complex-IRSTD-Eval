@@ -10,9 +10,14 @@ images and binary masks are 512 x 512. Exact sample identities, source mapping,
 fixed splits, annotations, and checksums are in
 `dataset_metadata/irstd_combined_512`.
 
-The Baidu Netdisk archive link and extraction code will be added after the
-redistribution status of each source is checked. Until then, users can rebuild
-the dataset from locally obtained source datasets with
+The dataset archive will be released through Baidu Netdisk:
+
+- Download: [https://pan.baidu.com/s/PLACEHOLDER](https://pan.baidu.com/s/PLACEHOLDER)
+- Extraction code: `XXXX`
+
+The link and extraction code are placeholders and will be replaced after the
+archive is finalized. Until then, users can rebuild the dataset from locally
+obtained source datasets with
 `tools/prepare_irstd_combined.py` and `tools/resize_irstd_combined.py`.
 
 ## FLIR ADAS
