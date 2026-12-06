@@ -1,106 +1,128 @@
 # Complex-IRSTD-Eval
 
-Reproducibility code for two experimental tracks in complex-scene infrared
-target detection:
+Complex-IRSTD-Eval provides the code and evaluation protocols used for
+complex-scene infrared target detection experiments. The repository covers two
+experimental tracks:
 
-1. a fixed-split 512 x 512 single-frame segmentation benchmark; and
-2. a high-dynamic-range infrared preprocessing study on FLIR ADAS.
+1. unified evaluation of single-frame infrared small-target segmentation
+   methods on `IRSTD_Combined_512`;
+2. evaluation of high-dynamic-range infrared preprocessing methods on FLIR
+   ADAS.
 
-Model checkpoints, logs, prediction masks, and dataset images are excluded from
-Git. Dataset archives will be released separately through Baidu Netdisk. This
-repository retains exact split IDs, manifests, annotations, validation reports,
-preparation code, and checksums.
+## Single-frame infrared small-target detection
 
-## Formal single-frame methods
+The benchmark compares 12 representative methods:
 
-Table 5 contains exactly 12 methods:
+- ALCNet
+- ISNet
+- DNANet
+- UIU-Net
+- SCTransNet
+- MiM-ISTD
+- DRPCA-Net
+- BGM
+- SAM-SPL
+- DHiF
+- DURD
+- MSHNet
 
-ALCNet, ISNet, DNANet, UIU-Net, SCTransNet, MiM-ISTD, DRPCA-Net, BGM,
-SAM-SPL, DHiF, DURD, and MSHNet.
+All methods use the same fixed data split, 512 × 512 input resolution, binary
+mask convention, probability threshold, and evaluation implementation.
+Per-method optimizers, learning rates, batch sizes, losses, schedulers, and
+training epochs are recorded in
+[`configs/single_frame_methods.json`](configs/single_frame_methods.json).
 
-NS-FPN and standalone PConv are not part of the formal comparison. MSHNet is
-installed from its official repository through the PConv/SD-loss runtime
-adapter and is exposed as `mshnet` by the runner.
+The benchmark contains 4,652 images collected from IRDST, IRSTD-1K,
+NUDT-SIRST, and SIRST-v2. The fixed split contains 3,271 training images and
+1,381 evaluation images. Sample IDs, source mappings, annotations, and split
+files are provided under [`dataset_metadata/irstd_combined_512`](dataset_metadata/irstd_combined_512).
 
-## Layout
+## High-dynamic-range preprocessing
+
+The FLIR ADAS experiments evaluate eight preprocessing methods:
+
+- Min-max
+- Gamma-0.5
+- P1-P99
+- CLAHE
+- Guided-DDE
+- Gradient-domain enhancement
+- DRCE-LOC
+- Fieldscale
+
+The preprocessing parameters and detector settings are recorded in
+[`configs/dynamic_range_methods.json`](configs/dynamic_range_methods.json).
+Preparation, training, and evaluation scripts are available under `tools/`.
+
+## Repository structure
 
 ```text
-adapters/               unified runtimes for the 12 methods
-configs/                experiment settings and pinned upstream revisions
-dataset_metadata/       splits, manifests, annotations, and audits
-docs/                   protocol and dataset documentation
-overlays/               detector files installed over upstream checkouts
-patches/                local changes to official detector implementations
-results/                small paper-facing CSV/JSON records
-scripts/                dependency bootstrap and repository audits
+adapters/               model adapters for the 12 single-frame methods
+configs/                experiment settings and upstream revisions
+dataset_metadata/       fixed splits, annotations, and validation summaries
+docs/                   data and evaluation protocols
+overlays/               configuration files installed over upstream projects
+patches/                detector compatibility patches
+results/                paper-facing result tables
+scripts/                dependency bootstrap and release checks
 tests/                  protocol and preprocessing tests
-tools/                  preparation, orchestration, and evaluation
+tools/                  data preparation, training, and evaluation tools
 ```
 
-Official implementations are fetched at the commits in
-`configs/upstreams.json`. The bootstrap script then installs the local adapters
-without vendoring upstream Git histories.
+## Installation
+
+The official model repositories are downloaded at the revisions specified in
+[`configs/upstreams.json`](configs/upstreams.json). Select the required track:
 
 ```bash
 python scripts/bootstrap_upstreams.py --track single-frame
 python scripts/bootstrap_upstreams.py --track dynamic-range
 ```
 
-No weights are downloaded by the bootstrap script.
+Environment specifications for the single-frame methods are included with
+their adapters. Generic pretrained weights, when required, should be obtained
+from the corresponding official project. See [`docs/weights.md`](docs/weights.md)
+for the expected files and verification information.
 
-Before publishing or tagging a release, run:
+## Data preparation
 
-```bash
-python scripts/audit_release.py
-pytest -q tests tools/test_resize_irstd_combined.py tools/test_irstd_unified.py
-```
-
-## Dataset placement
-
-After downloading and extracting the separately distributed archives:
+Place the extracted datasets in the following directories:
 
 ```text
 datasets/IRSTD_Combined_512/
 datasets/FLIR_ADAS/
 ```
 
-The IRSTD benchmark contains 3,271 training images and 1,381 fixed evaluation
-images at 512 x 512. This evaluation split is not an independent hidden test
-set; results must not be described as validation-selected unbiased test
-estimates.
+Dataset download information and reconstruction instructions are provided in
+[`docs/data_distribution.md`](docs/data_distribution.md).
 
-## Single-frame runner
+## Running the single-frame benchmark
+
+The unified runner supports model selection, GPU assignment, multiple seeds,
+resume, smoke testing, status inspection, and result aggregation.
 
 ```bash
 export IRSTD_ENV_ROOT=$HOME/anaconda3/envs
+
 python tools/irstd_unified.py run \
-  --experiment paper_seed42 --models all --seeds 42 \
-  --gpus 0 --jobs 1 --dry-run
+  --experiment seed42 \
+  --models all \
+  --seeds 42 \
+  --gpus 0 \
+  --jobs 1 \
+  --dry-run
 ```
 
-All trainable parameters start from random initialization. SAM-SPL alone loads
-the official generic SAM2.1 Hiera-Tiny checkpoint into its frozen SAM trunk;
-its IRSTD-specific modules remain randomly initialized. IRSTD-trained weights
-are forbidden as initialization.
+All trainable parameters use random initialization. SAM-SPL loads the official
+generic SAM2.1 Hiera-Tiny checkpoint into its frozen SAM trunk, while its
+infrared-target-specific modules are randomly initialized.
 
-## Dynamic-range preprocessing
+Detailed protocols are available in
+[`docs/single_frame_protocol.md`](docs/single_frame_protocol.md) and
+[`docs/dynamic_range_protocol.md`](docs/dynamic_range_protocol.md).
 
-The FLIR track includes min-max, P1-P99, gamma (`gamma=0.5`), CLAHE,
-guided-filter detail enhancement, gradient-domain enhancement, DRCE-LOC, and
-Fieldscale. See `docs/dynamic_range_protocol.md` for the matched-domain training
-and unified evaluation workflow.
+## Third-party projects
 
-## Data and weights
-
-- Dataset images will be linked through Baidu Netdisk after archive checksums
-  and redistribution permissions are finalized.
-- Generic pretrained weights must be downloaded from official sources; expected
-  filenames and hashes are documented, but binaries are not included.
-- IRSTD-trained checkpoints are not distributed in this code repository.
-
-## Licensing
-
-Every fetched upstream project remains governed by its own license. The license
-for this repository's original orchestration and adapter code will be selected
-before the first public release. See `THIRD_PARTY.md` for the current upstream
-license audit.
+Official model implementations remain subject to their respective licenses and
+terms. Upstream sources and revisions are listed in
+[`THIRD_PARTY.md`](THIRD_PARTY.md).
