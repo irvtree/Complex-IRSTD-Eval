@@ -1,16 +1,22 @@
 # Result records
 
-This directory contains compact paper-facing records only. Checkpoints,
-predictions, and per-epoch logs are deliberately excluded.
+This directory contains compact CSV records used to prepare the paper tables.
+Checkpoints, prediction masks, and training logs are not stored in Git.
 
-`single_frame/table5_seed42_best_iou.csv` is the seed-42 diagnostic snapshot
-selected by evaluation-set IoU. It must not be interpreted as an unbiased hidden
-test result. The unified runner's formal three-seed protocol instead evaluates
-fixed final-epoch checkpoints.
+## Single-frame comparison
 
-Dynamic-range CSV files were exported from the completed experiment summaries.
-Machine-local run directories and checkpoint paths were removed.
+`single_frame/table5_seed42_best_iou.csv` contains the available seed-42
+best-IoU snapshot. Because the checkpoint was selected on the fixed evaluation
+split, the file is labelled as an evaluation-selected result. Use the unified
+runner's final-epoch, three-seed summaries for protocol-level reproduction.
 
-FPS uses batch-one FP32 model-forward timing on an NVIDIA A100: five warm-up
-iterations followed by 15 CUDA-event timed iterations. Input transfer,
-preprocessing, postprocessing, and metric computation are excluded.
+## High-dynamic-range preprocessing
+
+The files under `dynamic_range/` contain the exported detector comparisons for
+the eight preprocessing domains. Machine-local checkpoint and log paths were
+removed.
+
+FPS was measured with batch-one FP32 model-forward timing on an NVIDIA A100,
+using five warm-up iterations and 15 CUDA-event timed iterations. Input
+transfer, preprocessing, postprocessing, and metric computation were outside
+the timed region.

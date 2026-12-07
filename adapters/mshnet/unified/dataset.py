@@ -1,4 +1,4 @@
-"""MSHNet/PConv adapter for the fixed 512x512 unified dataset."""
+"""MSHNet adapter for the fixed 512x512 unified dataset."""
 
 from __future__ import annotations
 

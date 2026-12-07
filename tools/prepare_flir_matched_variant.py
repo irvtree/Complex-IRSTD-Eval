@@ -24,9 +24,12 @@ sys.path.insert(0, str(ROOT / "tools"))
 from prepare_flir_raw_variant import changed_extension, process_image, sha256
 
 
-TRAIN_SOURCE = ROOT / "datasets/archive/images_thermal_train"
-TRAIN_ANNOTATIONS = ROOT / "datasets/FLIR_ADAS/processed/annotations/instances_train.json"
-TRAIN_LABELS = ROOT / "datasets/FLIR_ADAS/processed/yolo/labels/train"
+FLIR_ROOT = Path(
+    os.environ.get("FLIR_DATA_ROOT", ROOT / "datasets/FLIR_ADAS")
+).expanduser()
+TRAIN_SOURCE = FLIR_ROOT / "raw/images_thermal_train"
+TRAIN_ANNOTATIONS = FLIR_ROOT / "processed/annotations/instances_train.json"
+TRAIN_LABELS = FLIR_ROOT / "processed/yolo/labels/train"
 EXPECTED_TRAIN = 10742
 EXPECTED_VAL = 1144
 EXPECTED_SIZE = (640, 512)
@@ -41,14 +44,14 @@ METHODS = (
     "fieldscale",
 )
 VAL_VARIANTS = {
-    "minmax_linear": ROOT / "datasets/FLIR_ADAS/derived/minmax_linear",
-    "percentile_linear": ROOT / "datasets/FLIR_ADAS/derived/percentile_p01_p99",
-    "gamma": ROOT / "datasets/FLIR_ADAS/derived/gamma_exp05",
-    "clahe": ROOT / "datasets/FLIR_ADAS/derived/clahe_clip2_tile8",
-    "guided_filter_dde": ROOT / "datasets/FLIR_ADAS/derived/guided_filter_dde",
-    "gradient_domain_zhang2014": ROOT / "datasets/FLIR_ADAS/derived/gradient_domain_zhang2014",
-    "drce_loc_2023": ROOT / "datasets/FLIR_ADAS/derived/drce_loc_2023",
-    "fieldscale": ROOT / "datasets/FLIR_ADAS/derived/fieldscale_paper",
+    "minmax_linear": FLIR_ROOT / "derived/minmax_linear",
+    "percentile_linear": FLIR_ROOT / "derived/percentile_p01_p99",
+    "gamma": FLIR_ROOT / "derived/gamma_exp05",
+    "clahe": FLIR_ROOT / "derived/clahe_clip2_tile8",
+    "guided_filter_dde": FLIR_ROOT / "derived/guided_filter_dde",
+    "gradient_domain_zhang2014": FLIR_ROOT / "derived/gradient_domain_zhang2014",
+    "drce_loc_2023": FLIR_ROOT / "derived/drce_loc_2023",
+    "fieldscale": FLIR_ROOT / "derived/fieldscale_paper",
 }
 VAL_MANIFEST_METHODS = {
     "minmax_linear": "minmax_linear",
@@ -101,7 +104,9 @@ def method_args(method: str) -> SimpleNamespace:
     )
 
 
-def validate_pairing(annotations: dict) -> list[dict]:
+def validate_pairing(
+    annotations: dict, train_source: Path, train_labels: Path
+) -> list[dict]:
     images = annotations["images"]
     if len(images) != EXPECTED_TRAIN:
         raise ValueError(f"expected {EXPECTED_TRAIN} train images, got {len(images)}")
@@ -110,9 +115,9 @@ def validate_pairing(annotations: dict) -> list[dict]:
         raise ValueError("duplicate train filename stems")
     expected = set(stems)
     for label, folder, pattern in (
-        ("TIFF", TRAIN_SOURCE / "analyticsData", "*.tiff"),
-        ("JPG", TRAIN_SOURCE / "data", "*.jpg"),
-        ("YOLO label", TRAIN_LABELS, "*.txt"),
+        ("TIFF", train_source / "analyticsData", "*.tiff"),
+        ("JPG", train_source / "data", "*.jpg"),
+        ("YOLO label", train_labels, "*.txt"),
     ):
         paths = list(folder.glob(pattern))
         actual = {path.stem for path in paths}
@@ -124,11 +129,22 @@ def validate_pairing(annotations: dict) -> list[dict]:
     return sorted(images, key=lambda item: str(item["file_name"]))
 
 
-def build(method: str, output: Path, overwrite: bool) -> Path:
+def build(
+    method: str,
+    output: Path,
+    overwrite: bool,
+    train_source: Path = TRAIN_SOURCE,
+    train_annotations: Path = TRAIN_ANNOTATIONS,
+    train_labels: Path = TRAIN_LABELS,
+    val_variant: Path | None = None,
+) -> Path:
     if method not in METHODS:
         raise ValueError(f"unsupported method: {method}")
     output = output.resolve()
-    val_variant = VAL_VARIANTS[method].resolve()
+    train_source = train_source.expanduser().resolve()
+    train_annotations = train_annotations.expanduser().resolve()
+    train_labels = train_labels.expanduser().resolve()
+    val_variant = (val_variant or VAL_VARIANTS[method]).expanduser().resolve()
     val_manifest_path = val_variant / "preprocess_manifest.json"
     if not val_manifest_path.exists():
         raise FileNotFoundError(val_manifest_path)
@@ -136,8 +152,8 @@ def build(method: str, output: Path, overwrite: bool) -> Path:
     expected_val_method = VAL_MANIFEST_METHODS[method]
     if val_manifest.get("method") != expected_val_method or val_manifest.get("image_count") != EXPECTED_VAL:
         raise ValueError("validation variant method or image count does not match")
-    train_annotations = json.loads(TRAIN_ANNOTATIONS.read_text())
-    images = validate_pairing(train_annotations)
+    train_annotations_payload = json.loads(train_annotations.read_text())
+    images = validate_pairing(train_annotations_payload, train_source, train_labels)
 
     if output.exists():
         if not overwrite:
@@ -156,7 +172,7 @@ def build(method: str, output: Path, overwrite: bool) -> Path:
         records = []
         for index, item in enumerate(images, start=1):
             stem = Path(item["file_name"]).stem
-            source = TRAIN_SOURCE / "analyticsData" / f"{stem}.tiff"
+            source = train_source / "analyticsData" / f"{stem}.tiff"
             raw_image = Image.open(source)
             if raw_image.size != EXPECTED_SIZE:
                 raise ValueError(f"unexpected size for {source}: {raw_image.size}")
@@ -170,7 +186,7 @@ def build(method: str, output: Path, overwrite: bool) -> Path:
             if index % 100 == 0 or index == len(images):
                 print(f"[{now()}] {method}: processed {index}/{len(images)} train images", flush=True)
 
-        train_payload = changed_extension(train_annotations)
+        train_payload = changed_extension(train_annotations_payload)
         train_text = json.dumps(train_payload, indent=2) + "\n"
         val_text = (val_variant / "annotations/instances_val.json").read_text()
         for prefix in ("instances", "aitodv2"):
@@ -178,11 +194,11 @@ def build(method: str, output: Path, overwrite: bool) -> Path:
             (staging / "annotations" / f"{prefix}_val.json").write_text(val_text)
 
         os.symlink((val_variant / "images/val").resolve(), staging / "images/val")
-        os.symlink(TRAIN_LABELS.resolve(), staging / "labels/train")
+        os.symlink(train_labels, staging / "labels/train")
         os.symlink((val_variant / "labels/val").resolve(), staging / "labels/val")
         os.symlink("../../images/train", staging / "yolo/images/train")
         os.symlink("../../images/val", staging / "yolo/images/val")
-        os.symlink(TRAIN_LABELS.resolve(), staging / "yolo/labels/train")
+        os.symlink(train_labels, staging / "yolo/labels/train")
         os.symlink((val_variant / "yolo/labels/val").resolve(), staging / "yolo/labels/val")
         yaml_path = staging / "flir_yolo.yaml"
         yaml_path.write_text(
@@ -224,9 +240,25 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--method", required=True, choices=METHODS)
     parser.add_argument("--output-root", type=Path, required=True)
+    parser.add_argument("--train-source", type=Path, default=TRAIN_SOURCE)
+    parser.add_argument("--train-annotations", type=Path, default=TRAIN_ANNOTATIONS)
+    parser.add_argument("--train-labels", type=Path, default=TRAIN_LABELS)
+    parser.add_argument(
+        "--val-variant",
+        type=Path,
+        help="validation variant directory (default: method-specific FLIR derived path)",
+    )
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
-    output = build(args.method, args.output_root, args.overwrite)
+    output = build(
+        args.method,
+        args.output_root,
+        args.overwrite,
+        args.train_source,
+        args.train_annotations,
+        args.train_labels,
+        args.val_variant,
+    )
     print(f"Built matched train+val FLIR variant: {output}")
 
 

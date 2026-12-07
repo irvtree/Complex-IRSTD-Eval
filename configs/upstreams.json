@@ -11,14 +11,14 @@
     "sam_spl": {"url": "https://github.com/fuyimin96/SAM-SPL.git", "commit": "1bde7b510ba00eb0ba92a8705f37bac298070e66", "destination": "models/sam_spl"},
     "dhif": {"url": "https://github.com/TinaLRJ/DHiF.git", "commit": "06862c844bc16a3b5ee0d0019e5ae24f0f1bb4e7", "destination": "models/dhif"},
     "durd": {"url": "https://github.com/haofan72/DURD.git", "commit": "72dc5eb6812bdbfb3b013e1cee856d5398111171", "destination": "models/durd"},
-    "pconv_source": {"url": "https://github.com/JN-Yang/PConv-SDloss-Data.git", "commit": "a801f043c83f73aa9af9ab2f689e59ebef928fc4", "destination": "models/pconv"},
-    "mshnet": {"url": "https://github.com/Lliu666/MSHNet.git", "commit": "7c5194b8caeb3329ba8a67c75a6928d4dbeb3582", "destination": "models/pconv/mshnet_official"}
+    "pconv_source": {"url": "https://github.com/JN-Yang/PConv-SDloss-Data.git", "commit": "a801f043c83f73aa9af9ab2f689e59ebef928fc4", "destination": "third_party/pconv_sd_loss"},
+    "mshnet": {"url": "https://github.com/Lliu666/MSHNet.git", "commit": "7c5194b8caeb3329ba8a67c75a6928d4dbeb3582", "destination": "models/mshnet"}
   },
   "dynamic_range": {
-    "yolov8": {"url": "https://github.com/ultralytics/ultralytics.git", "commit": "6e43d1e1e5db", "destination": "models/yolov8"},
-    "yolov8_pconv": {"url": "https://github.com/ultralytics/ultralytics.git", "commit": "6e43d1e1e5db", "destination": "models/yolov8_pconv"},
-    "dq_detr": {"url": "https://github.com/hoiliu-0801/DQ-DETR.git", "commit": "6c7b0290bbe4", "destination": "models/dq_detr"},
-    "rt_detr": {"url": "https://github.com/lyuwenyu/RT-DETR.git", "commit": "1c8ac3f7ba84", "destination": "models/rt_detr"},
-    "fieldscale": {"url": "https://github.com/hyeonjaegil/fieldscale.git", "commit": "61188a5cb9f2", "destination": "third_party/fieldscale"}
+    "yolov8": {"url": "https://github.com/ultralytics/ultralytics.git", "commit": "6e43d1e1e5db72afbf686dee6745669bcb124b0a", "destination": "models/yolov8"},
+    "yolov8_pconv": {"url": "https://github.com/ultralytics/ultralytics.git", "commit": "6e43d1e1e5db72afbf686dee6745669bcb124b0a", "destination": "models/yolov8_pconv"},
+    "dq_detr": {"url": "https://github.com/hoiliu-0801/DQ-DETR.git", "commit": "6c7b0290bbe43c56d9c289392d086d07b06bba65", "destination": "models/dq_detr"},
+    "rt_detr": {"url": "https://github.com/lyuwenyu/RT-DETR.git", "commit": "1c8ac3f7ba84f14bd5651ab7b1b70d69a5f55f47", "destination": "models/rt_detr"},
+    "fieldscale": {"url": "https://github.com/hyeonjaegil/fieldscale.git", "commit": "61188a5cb9f2b116bc2989d95d3a6e12d7649112", "destination": "third_party/fieldscale"}
   }
 }

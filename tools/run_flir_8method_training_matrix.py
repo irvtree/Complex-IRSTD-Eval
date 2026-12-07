@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""Build missing matched FLIR variants and complete the 8x2 detector matrix."""
+"""Build FLIR variants and run the 8-method detector training matrix.
+
+Nothing is launched until command-line arguments have been parsed. Use
+``--dry-run`` to inspect all planned datasets and output directories.
+"""
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import subprocess
@@ -14,9 +19,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ENV_ROOT = Path(os.environ.get("IRSTD_ENV_ROOT", Path.home() / "anaconda3/envs"))
 PYTHON = ENV_ROOT / "irstd_yolov8/bin/python"
-QUEUE_DIR = ROOT / "logs/queue/flir_8method_matrix_20260731"
-GPUS = (0, 4, 5, 7)
-MAX_RUNS_PER_GPU = 3
+QUEUE_DIR = ROOT / "logs/queue/flir_8method_matrix"
+GPUS = (0,)
+MAX_RUNS_PER_GPU = 1
+RUN_TAG = "run"
+DETECTORS = ("pconv", "rtdetr")
 EXPECTED_TRAIN = 10742
 EXPECTED_VAL = 1144
 
@@ -32,12 +39,7 @@ METHODS = (
     ("fieldscale", "fieldscale", "fieldscale"),
 )
 
-EXISTING_RUNS = {
-    ("drce", "pconv"): ROOT / "logs/yolov8_pconv/flir_drce_pconv_seed42_20260720",
-    ("drce", "rtdetr"): ROOT / "logs/rtdetr_matched/flir_drce_rtdetr_seed42_20260720",
-    ("fieldscale", "pconv"): ROOT / "logs/yolov8_pconv/flir_fieldscale_pconv_seed42_20260720",
-    ("fieldscale", "rtdetr"): ROOT / "logs/rtdetr_matched/flir_fieldscale_rtdetr_seed42_20260720",
-}
+EXISTING_RUNS: dict[tuple[str, str], Path] = {}
 
 
 def now() -> str:
@@ -73,8 +75,8 @@ def run_dir(label: str, model: str) -> Path:
     if (label, model) in EXISTING_RUNS:
         return EXISTING_RUNS[(label, model)]
     if model == "pconv":
-        return ROOT / f"logs/yolov8_pconv/flir_{label}_pconv_seed42_20260731"
-    return ROOT / f"logs/rtdetr_matched/flir_{label}_rtdetr_seed42_20260731"
+        return ROOT / f"logs/yolov8_pconv/flir_{label}_pconv_{RUN_TAG}"
+    return ROOT / f"logs/rtdetr_matched/flir_{label}_rtdetr_{RUN_TAG}"
 
 
 def completed(label: str, model: str) -> bool:
@@ -137,16 +139,88 @@ def training_command(label: str, model: str, dataset: Path, gpu: int) -> list[st
     return command
 
 
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--gpus",
+        default="0",
+        help="comma-separated visible GPU indices, for example 0,1,2,3",
+    )
+    parser.add_argument(
+        "--max-runs-per-gpu",
+        type=int,
+        default=1,
+        help="maximum concurrent training processes assigned to one GPU",
+    )
+    parser.add_argument(
+        "--detectors",
+        nargs="+",
+        choices=("pconv", "rtdetr"),
+        default=["pconv", "rtdetr"],
+    )
+    parser.add_argument(
+        "--run-tag",
+        default=datetime.now().strftime("%Y%m%d_%H%M%S"),
+        help="suffix used for queue and training output directories",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print the planned matrix without creating files or processes",
+    )
+    return parser.parse_args()
+
+
 def main() -> None:
-    QUEUE_DIR.mkdir(parents=True, exist_ok=True)
-    for marker in ("COMPLETED", "FAILED"):
-        (QUEUE_DIR / marker).unlink(missing_ok=True)
-    (QUEUE_DIR / "RUNNING").write_text(now() + "\n")
+    global QUEUE_DIR, GPUS, MAX_RUNS_PER_GPU, RUN_TAG, DETECTORS
+    args = parse_args()
+    try:
+        GPUS = tuple(int(item.strip()) for item in args.gpus.split(",") if item.strip())
+    except ValueError as exc:
+        raise SystemExit(f"invalid --gpus value: {args.gpus}") from exc
+    if not GPUS or len(set(GPUS)) != len(GPUS) or any(gpu < 0 for gpu in GPUS):
+        raise SystemExit("--gpus must contain unique non-negative integers")
+    if args.max_runs_per_gpu < 1:
+        raise SystemExit("--max-runs-per-gpu must be at least 1")
+    if not args.run_tag or any(char in args.run_tag for char in "/\\"):
+        raise SystemExit("--run-tag must be a non-empty directory-name suffix")
+    MAX_RUNS_PER_GPU = args.max_runs_per_gpu
+    RUN_TAG = args.run_tag
+    DETECTORS = tuple(dict.fromkeys(args.detectors))
+    QUEUE_DIR = ROOT / "logs/queue" / f"flir_8method_matrix_{RUN_TAG}"
 
     datasets = {
         label: ROOT / "datasets/FLIR_ADAS/matched" / dataset_name
         for label, _, dataset_name in METHODS
     }
+    if args.dry_run:
+        print(json.dumps({
+            "queue_dir": str(QUEUE_DIR),
+            "python": str(PYTHON),
+            "gpus": list(GPUS),
+            "max_runs_per_gpu": MAX_RUNS_PER_GPU,
+            "jobs": [
+                {
+                    "method": label,
+                    "detector": model,
+                    "dataset": str(datasets[label]),
+                    "run_dir": str(run_dir(label, model)),
+                }
+                for label, _, _ in METHODS
+                for model in DETECTORS
+            ],
+        }, indent=2))
+        return
+
+    if not PYTHON.is_file():
+        raise FileNotFoundError(
+            f"training interpreter not found: {PYTHON}; set IRSTD_ENV_ROOT"
+        )
+    QUEUE_DIR.mkdir(parents=True, exist_ok=True)
+    for marker in ("COMPLETED", "FAILED"):
+        (QUEUE_DIR / marker).unlink(missing_ok=True)
+    (QUEUE_DIR / "RUNNING").write_text(now() + "\n")
+
     generators: dict[str, tuple[subprocess.Popen, object]] = {}
     generation_failures: dict[str, int] = {}
     for label, preprocess_method, _ in METHODS:
@@ -172,20 +246,20 @@ def main() -> None:
     pending = [
         (label, model)
         for label, _, _ in METHODS
-        for model in ("pconv", "rtdetr")
+        for model in DETECTORS
         if not completed(label, model) and not running(label, model)
     ]
     reused = [
         {"method": label, "model": model, "run_dir": str(run_dir(label, model))}
         for label, _, _ in METHODS
-        for model in ("pconv", "rtdetr")
+        for model in DETECTORS
         if completed(label, model)
     ]
     active: dict[tuple[str, str], tuple[subprocess.Popen, object, int]] = {}
     observed = {
         (label, model): recorded_gpu(label, model)
         for label, _, _ in METHODS
-        for model in ("pconv", "rtdetr")
+        for model in DETECTORS
         if not completed(label, model) and running(label, model)
     }
     failures: dict[str, int | str] = {}
@@ -319,7 +393,7 @@ def main() -> None:
                     "completed": completed(label, model),
                 }
                 for label, _, _ in METHODS
-                for model in ("pconv", "rtdetr")
+                for model in DETECTORS
             ]
             write_json(QUEUE_DIR / "matrix.json", matrix)
             (QUEUE_DIR / "COMPLETED").write_text(now() + "\n")

@@ -12,11 +12,28 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "configs/upstreams.json"
+SINGLE_FRAME_METHODS = (
+    "alcnet", "isnet", "dnanet", "uiunet", "sctransnet", "mim_istd",
+    "drpca_net", "bgm", "sam_spl", "dhif", "durd", "mshnet",
+)
+SINGLE_FRAME_DEPENDENCIES = {"mshnet": ("pconv_source", "mshnet")}
 
 
 def run(command: list[str], cwd: Path | None = None) -> None:
     print("+", " ".join(command), flush=True)
     subprocess.run(command, cwd=cwd, check=True)
+
+
+def parse_names(value: str, allowed: tuple[str, ...]) -> list[str]:
+    if value == "all":
+        return list(allowed)
+    names = [item.strip() for item in value.split(",") if item.strip()]
+    unknown = sorted(set(names) - set(allowed))
+    if unknown:
+        raise ValueError(f"unknown method names: {', '.join(unknown)}")
+    if not names:
+        raise ValueError("at least one method is required")
+    return names
 
 
 def revision(path: Path) -> str:
@@ -63,7 +80,7 @@ def copy_tree(source: Path, destination: Path) -> None:
     )
 
 
-def install_single_frame() -> None:
+def install_single_frame(methods: list[str]) -> None:
     mapping = {
         "alcnet": ("adapters/alcnet/pytorch", "models/alcnet/pytorch"),
         "isnet": ("adapters/isnet/unified", "models/isnet/unified"),
@@ -76,9 +93,10 @@ def install_single_frame() -> None:
         "sam_spl": ("adapters/sam_spl/unified", "models/sam_spl/unified"),
         "dhif": ("adapters/dhif/unified", "models/dhif/unified"),
         "durd": ("adapters/durd/unified", "models/durd/unified"),
-        "mshnet": ("adapters/mshnet/unified", "models/pconv/unified"),
+        "mshnet": ("adapters/mshnet/unified", "models/mshnet/unified"),
     }
-    for name, (source, destination) in mapping.items():
+    for name in methods:
+        source, destination = mapping[name]
         copy_tree(ROOT / source, ROOT / destination)
         print(f"installed {name} adapter -> {destination}")
 
@@ -126,18 +144,40 @@ def main() -> None:
     parser.add_argument(
         "--track", choices=("single-frame", "dynamic-range", "all"), default="all"
     )
+    parser.add_argument(
+        "--models",
+        default="all",
+        help="comma-separated single-frame methods, or 'all' (default: all)",
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="show repositories without cloning or patching"
+    )
     args = parser.parse_args()
     payload = json.loads(CONFIG.read_text())
+    methods = parse_names(args.models, SINGLE_FRAME_METHODS)
+    if args.track == "dynamic-range" and args.models != "all":
+        parser.error("--models applies only to the single-frame track")
     tracks = (
         ("single_frame", "dynamic_range")
         if args.track == "all"
         else (args.track.replace("-", "_"),)
     )
-    for track in tracks:
-        for name, item in payload[track].items():
-            fetch(name, item)
+    repositories: list[tuple[str, dict[str, str]]] = []
     if "single_frame" in tracks:
-        install_single_frame()
+        keys: list[str] = []
+        for method in methods:
+            keys.extend(SINGLE_FRAME_DEPENDENCIES.get(method, (method,)))
+        repositories.extend((name, payload["single_frame"][name]) for name in dict.fromkeys(keys))
+    if "dynamic_range" in tracks:
+        repositories.extend(payload["dynamic_range"].items())
+    if args.dry_run:
+        for name, item in repositories:
+            print(f"{name:16s} {item['commit']:12s} -> {item['destination']}")
+        return
+    for name, item in repositories:
+        fetch(name, item)
+    if "single_frame" in tracks:
+        install_single_frame(methods)
     if "dynamic_range" in tracks:
         install_dynamic_range(payload)
     print("bootstrap complete; no model weights were downloaded")

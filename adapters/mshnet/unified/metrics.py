@@ -1,4 +1,4 @@
-"""Overall and source-wise metrics for PConv probability maps."""
+"""Overall and source-wise metrics for MSHNet probability maps."""
 
 from collections import defaultdict
 

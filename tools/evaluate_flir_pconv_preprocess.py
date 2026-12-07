@@ -28,8 +28,6 @@ from finalize_flir_run import filtered_predictions
 
 ROOT = Path(__file__).resolve().parents[1]
 ENV_ROOT = Path(os.environ.get("IRSTD_ENV_ROOT", Path.home() / "anaconda3/envs"))
-CHECKPOINT = ROOT / "logs/yolov8_pconv/flir_v2_pconv_seed42_20260718_150000/weights/best.pt"
-BASELINE = ROOT / "logs/yolov8_pconv/flir_v2_pconv_seed42_20260718_150000/final_metrics.json"
 PCONV_SOURCE = ROOT / "models/yolov8_pconv"
 DEFAULT_VARIANTS = (
     "minmax_linear",
@@ -69,7 +67,12 @@ def flat_metrics(metrics: dict) -> dict[str, float]:
 
 
 def evaluate_variant(
-    variant: Path, output: Path, gpu: int, baseline_metrics: dict, rerun: bool
+    variant: Path,
+    output: Path,
+    gpu: int,
+    checkpoint: Path,
+    baseline_metrics: dict,
+    rerun: bool,
 ) -> dict:
     completed = output / "COMPLETED"
     result_path = output / "result.json"
@@ -95,7 +98,7 @@ def evaluate_variant(
         })
         command = [
             str(ENV_ROOT / "irstd_yolov8/bin/yolo"), "detect", "val",
-            f"model={CHECKPOINT}", f"data={variant / 'flir_yolo.yaml'}",
+            f"model={checkpoint}", f"data={variant / 'flir_yolo.yaml'}",
             "imgsz=640", "batch=16", f"device={gpu}", f"conf={CONFIDENCE}",
             f"max_det={MAX_DET}", "save_json=True", f"project={output.parent}",
             f"name={output.name}", "exist_ok=True",
@@ -119,8 +122,8 @@ def evaluate_variant(
             "variant": str(variant),
             "method": method_name(manifest),
             "gpu": gpu,
-            "checkpoint": str(CHECKPOINT),
-            "checkpoint_sha256": sha256(CHECKPOINT),
+            "checkpoint": str(checkpoint),
+            "checkpoint_sha256": sha256(checkpoint),
             "input_image_count": EXPECTED_IMAGES,
             "prediction_count": prediction_count,
             "metrics": metrics,
@@ -138,13 +141,15 @@ def evaluate_variant(
         (output / "RUNNING").unlink(missing_ok=True)
 
 
-def write_aggregate(root: Path, results: dict[str, dict], baseline_metrics: dict) -> None:
+def write_aggregate(
+    root: Path, results: dict[str, dict], baseline_metrics: dict, checkpoint: Path
+) -> None:
     payload = {
         "created_at": now(),
         "model": "yolov8s_pconv",
         "protocol": {"confidence": CONFIDENCE, "max_det": MAX_DET},
-        "checkpoint": str(CHECKPOINT),
-        "checkpoint_sha256": sha256(CHECKPOINT),
+        "checkpoint": str(checkpoint),
+        "checkpoint_sha256": sha256(checkpoint),
         "official_jpg_baseline": baseline_metrics,
         "variants": results,
     }
@@ -165,14 +170,18 @@ def write_aggregate(root: Path, results: dict[str, dict], baseline_metrics: dict
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-id", required=True)
+    parser.add_argument("--checkpoint", type=Path, required=True)
+    parser.add_argument("--baseline-metrics", type=Path, required=True)
     parser.add_argument("--variants", nargs="+", default=list(DEFAULT_VARIANTS))
-    parser.add_argument("--gpus", default="2,4,5,6")
+    parser.add_argument("--gpus", default="0")
     parser.add_argument("--rerun", action="store_true")
     args = parser.parse_args()
 
-    if not CHECKPOINT.exists() or not BASELINE.exists():
+    checkpoint = args.checkpoint.expanduser().resolve()
+    baseline_path = args.baseline_metrics.expanduser().resolve()
+    if not checkpoint.is_file() or not baseline_path.is_file():
         raise FileNotFoundError("PConv best checkpoint or official-JPG metrics are missing")
-    baseline_payload = json.loads(BASELINE.read_text())
+    baseline_payload = json.loads(baseline_path.read_text())
     baseline_metrics = baseline_payload["metrics"]
     if baseline_metrics.get("max_dets") != MAX_DET:
         raise ValueError("PConv baseline max_det differs from preprocessing protocol")
@@ -188,8 +197,8 @@ def main() -> None:
     assignments = {name: gpus[index % len(gpus)] for index, name in enumerate(args.variants)}
     (root / "run_manifest.json").write_text(json.dumps({
         "started_at": now(), "run_id": args.run_id, "variants": args.variants,
-        "gpus": assignments, "checkpoint": str(CHECKPOINT),
-        "checkpoint_sha256": sha256(CHECKPOINT),
+        "gpus": assignments, "checkpoint": str(checkpoint),
+        "checkpoint_sha256": sha256(checkpoint),
         "protocol": {"confidence": CONFIDENCE, "max_det": MAX_DET, "frozen_detector": True},
     }, indent=2) + "\n")
     results: dict[str, dict] = {}
@@ -201,7 +210,10 @@ def main() -> None:
         output_name = method_name(manifest)
         with PRINT_LOCK:
             print(f"[{now()}] {name} -> {output_name}, GPU {assignments[name]}", flush=True)
-        return evaluate_variant(variant, root / output_name, assignments[name], baseline_metrics, args.rerun)
+        return evaluate_variant(
+            variant, root / output_name, assignments[name], checkpoint,
+            baseline_metrics, args.rerun
+        )
 
     try:
         with ThreadPoolExecutor(max_workers=len(gpus)) as executor:
@@ -212,7 +224,7 @@ def main() -> None:
                     results[name] = future.result()
                 except Exception as error:
                     errors[name] = f"{type(error).__name__}: {error}"
-        write_aggregate(root, results, baseline_metrics)
+        write_aggregate(root, results, baseline_metrics, checkpoint)
         if errors:
             raise RuntimeError(json.dumps(errors, ensure_ascii=False))
         (root / "COMPLETED").write_text(now() + "\n")

@@ -1,25 +1,20 @@
-# Third-party sources
+# Third-party projects
 
-`scripts/bootstrap_upstreams.py` fetches third-party projects at the revisions
-recorded in `configs/upstreams.json`. Those checkouts are ignored by Git and
-remain governed by their upstream terms. This repository does not redistribute
-their model weights.
+Official implementations are downloaded by `scripts/bootstrap_upstreams.py`
+at the revisions in `configs/upstreams.json`. Their source trees and weights
+are not committed to this repository.
 
-License files present in the pinned local checkouts include:
+The single-frame comparison builds on the official projects for ALCNet, ISNet,
+DNANet, UIU-Net, SCTransNet, MiM-ISTD, DRPCA-Net, BGM, SAM-SPL, DHiF, DURD,
+and MSHNet. The MSHNet recipe also uses the SD-loss helper from the official
+PConv/SD-loss project.
 
-- DNANet, MiM-ISTD, BGM, DURD, PConv/SD-loss: MIT;
-- UIU-Net and RT-DETR: Apache-2.0;
-- Ultralytics YOLOv8: AGPL-3.0.
+The high-dynamic-range experiments build on Ultralytics YOLOv8, DQ-DETR,
+RT-DETR, and Fieldscale. Minimal local patches are kept under `patches/` so the
+recorded data format and evaluation settings can be reproduced from pinned
+upstream revisions.
 
-No license file was found at the pinned checkout root for ALCNet, ISNet,
-SCTransNet, DRPCA-Net, SAM-SPL, DHiF, or DQ-DETR. Their complete source trees
-are therefore not vendored here; users obtain them directly from the
-corresponding upstream repository. Local adapters contain the minimum dataset,
-orchestration, metric, compatibility, and architecture glue needed by this
-benchmark. Publication maintainers should confirm the applicable terms with
-the upstream authors before assigning a permissive license to those portions.
-
-MSHNet is the method reported in the formal 12-method comparison. Its official
-source is fetched directly; the PConv/SD-loss repository is used only for the
-SD-loss helper required by the recorded MSHNet recipe. Standalone PConv is not
-reported as a formal single-frame method.
+All third-party projects remain subject to their own licenses and terms. Known
+license files in the pinned sources include MIT (DNANet, MiM-ISTD, BGM, DURD,
+PConv/SD-loss), Apache-2.0 (UIU-Net, RT-DETR), and AGPL-3.0 (Ultralytics
+YOLOv8). Refer to each upstream repository for the authoritative license.

@@ -10,8 +10,8 @@ Prepare the common three-class layout:
 
 ```bash
 python tools/prepare_flir.py \
-  --raw-root /path/to/flir/archive \
-  --manifest configs/flir_v2_archive.json \
+  --raw-root datasets/FLIR_ADAS/raw \
+  --manifest configs/flir_dataset.json \
   --classes person bike car
 ```
 
@@ -20,7 +20,7 @@ Generate a preprocessing domain:
 ```bash
 python tools/prepare_flir_raw_variant.py \
   --method percentile_linear \
-  --source-split datasets/FLIR_ADAS/processed/images/val \
+  --source-split datasets/FLIR_ADAS/raw/images_thermal_val \
   --output-root datasets/FLIR_ADAS/derived/percentile_p01_p99
 ```
 
@@ -29,3 +29,18 @@ training split. Generated manifests record source hashes, parameters, runtime,
 and output hashes. `tools/run_flir_8method_training_matrix.py` orchestrates
 matched-domain training; the evaluation scripts implement the corresponding
 frozen-detector and matched-domain comparisons.
+
+Preview the full matched-domain matrix before launching it:
+
+```bash
+python tools/run_flir_8method_training_matrix.py \
+  --gpus 0,1,2,3 \
+  --max-runs-per-gpu 1 \
+  --run-tag reproduction \
+  --dry-run
+```
+
+Remove `--dry-run` to generate missing domains and launch the selected
+detectors. Use `--detectors pconv` or `--detectors rtdetr` to run one detector
+family. Outputs are isolated by `--run-tag`; an existing historical run is
+never selected implicitly.

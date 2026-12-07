@@ -1,4 +1,4 @@
-name: irstd_pconv
+name: irstd_mshnet
 channels:
   - pytorch
   - nvidia

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train or evaluate MSHNet-PConv(4,3)+SDM on IRSTD_Combined_512."""
+"""Train or evaluate MSHNet on IRSTD_Combined_512."""
 
 from __future__ import annotations
 
@@ -32,9 +32,9 @@ MSHNET_COMMIT = "7c5194b8caeb3329ba8a67c75a6928d4dbeb3582"
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-root", type=Path, default=ROOT / "datasets/IRSTD_Combined_512")
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "logs/pconv_irstd_combined")
+    parser.add_argument("--output-dir", type=Path, default=ROOT / "logs/mshnet_irstd_combined")
     parser.add_argument("--epochs", type=int, default=400)
-    parser.add_argument("--variant", choices=("pconv", "mshnet"), default="pconv")
+    parser.add_argument("--variant", choices=("mshnet", "pconv"), default="mshnet")
     parser.add_argument("--loss", choices=("sdm", "sls"), default="sdm")
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--val-batch-size", type=int, default=1)

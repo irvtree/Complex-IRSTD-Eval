@@ -22,14 +22,10 @@ import sys
 import threading
 import time
 
-import numpy as np
-from PIL import Image
-
-
 ROOT = Path(__file__).resolve().parents[1]
 DATA_ROOT = Path(os.environ.get("IRSTD_DATA_ROOT", ROOT / "datasets/IRSTD_Combined_512"))
 LOG_ROOT = Path(os.environ.get("IRSTD_LOG_ROOT", ROOT / "logs/irstd_unified"))
-ENV_ROOT = Path(os.environ.get("IRSTD_ENV_ROOT", Path.home() / "anaconda3/envs"))
+ENV_ROOT = Path(os.environ["IRSTD_ENV_ROOT"]) if os.environ.get("IRSTD_ENV_ROOT") else None
 SEEDS = (42, 1337, 2727)
 SAM_SHA256 = "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69"
 METRICS = ("iou", "niou", "niou_positive", "precision", "recall", "f1", "negative_image_accuracy")
@@ -65,7 +61,7 @@ METHODS = {
                "sam2.1_hiera_tiny", amp=False, extra_args=("--lr", "0.001")),
         Method("dhif", "models/dhif/unified", "irstd_dhif", 500, 16, amp=False),
         Method("durd", "models/durd/unified", "irstd_durd", 300, 8, amp=False),
-        Method("mshnet", "models/pconv/unified", "irstd_pconv", 400, 4,
+        Method("mshnet", "models/mshnet/unified", "irstd_mshnet", 400, 4,
                extra_args=("--variant", "mshnet", "--loss", "sdm", "--lr", "0.05")),
     )
 }
@@ -91,6 +87,21 @@ def parse_list(value: str, allowed: set[str] | None = None) -> list[str]:
     if unknown:
         raise ValueError(f"unknown values: {sorted(unknown)}")
     return values
+
+
+def environment_python(name: str) -> Path:
+    candidates = []
+    if ENV_ROOT is not None:
+        candidates.append(ENV_ROOT / name / "bin/python")
+    candidates.extend([
+        Path.home() / "anaconda3/envs" / name / "bin/python",
+        Path.home() / "miniconda3/envs" / name / "bin/python",
+        Path.home() / "micromamba/envs" / name / "bin/python",
+    ])
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return candidates[0] if candidates else Path(name) / "bin/python"
 
 
 def git_state(path: Path) -> dict[str, str]:
@@ -119,7 +130,8 @@ def verify_dataset_checksums() -> int:
     return checked
 
 
-def preflight(methods: list[str], min_free_gb: float, require_gpu: bool = True) -> dict:
+def preflight(methods: list[str], min_free_gb: float, require_gpu: bool = True,
+              verify_data: bool = False) -> dict:
     report = dataset_summary()
     expected = {"train": 3271, "val": 1381}
     for split, count in expected.items():
@@ -130,7 +142,7 @@ def preflight(methods: list[str], min_free_gb: float, require_gpu: bool = True) 
         raise RuntimeError("dataset is not the fixed 512x512 derivative")
     for name in methods:
         method = METHODS[name]
-        python = ENV_ROOT / method.environment / "bin/python"
+        python = environment_python(method.environment)
         if not python.exists():
             raise FileNotFoundError(f"missing environment interpreter: {python}")
         if not (ROOT / method.workdir / "train.py").exists():
@@ -145,7 +157,11 @@ def preflight(methods: list[str], min_free_gb: float, require_gpu: bool = True) 
                                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
     if require_gpu and gpu_probe.returncode != 0:
         raise RuntimeError(f"GPU preflight failed: {gpu_probe.stderr.strip()}")
-    return {"dataset": report, "dataset_files_verified": verify_dataset_checksums(), "disk_free_gib": free_gb,
+    checksum_file = DATA_ROOT / "checksums.sha256"
+    if not checksum_file.is_file():
+        raise FileNotFoundError(f"missing dataset checksum manifest: {checksum_file}")
+    verified = verify_dataset_checksums() if verify_data else 0
+    return {"dataset": report, "dataset_files_verified": verified, "disk_free_gib": free_gb,
             "gpus": gpu_probe.stdout.strip().splitlines() if gpu_probe.returncode == 0 else []}
 
 
@@ -155,7 +171,7 @@ def run_dir(experiment: str, model: str, seed: int) -> Path:
 
 def command_for(method: Method, output: Path, seed: int, gpu: str, resume: bool,
                 smoke: bool, evaluate: bool, predictions: bool) -> list[str]:
-    python = ENV_ROOT / method.environment / "bin/python"
+    python = environment_python(method.environment)
     command = [str(python), "train.py", "--device", "cuda:0", "--output-dir", str(output),
                "--data-root", str(DATA_ROOT), "--seed", str(seed), "--threshold", "0.5",
                "--epochs", str(method.epochs), "--batch-size", str(method.batch_size), "--deterministic"]
@@ -185,10 +201,13 @@ def validate_run_state(output: Path, resume: bool) -> None:
             raise RuntimeError("manifest run directory mismatch")
         return
     if output.exists() and any(output.iterdir()):
-        raise RuntimeError(f"fresh formal run requires an empty directory: {output}")
+        raise RuntimeError(f"a fresh run requires an empty directory: {output}")
 
 
 def prediction_rows(prediction_dir: Path) -> list[dict]:
+    import numpy as np
+    from PIL import Image
+
     rows = []
     with (DATA_ROOT / "manifest.csv").open(newline="") as handle:
         samples = [row for row in csv.DictReader(handle) if row["split"] == "val"]
@@ -325,7 +344,7 @@ def audit_one(output: Path) -> list[str]:
     if manifest.get("input_size") != [512, 512]: errors.append("non-protocol input size")
     if manifest.get("threshold") != 0.5: errors.append("non-protocol threshold")
     if model in METHODS and manifest.get("formal", True) and manifest.get("epochs") != METHODS[model].epochs:
-        errors.append("formal epoch count mismatch")
+        errors.append("protocol epoch count mismatch")
     if manifest.get("dataset", {}).get("train", {}).get("images") != 3271 or manifest.get("dataset", {}).get("val", {}).get("images") != 1381:
         errors.append("dataset sample count mismatch")
     dataset_checksums = DATA_ROOT / "checksums.sha256"
@@ -342,7 +361,7 @@ def audit_one(output: Path) -> list[str]:
         errors.append("last.pt hash mismatch")
     if manifest.get("formal", True):
         if not (output / "evaluation/per_image_metrics.csv").is_file():
-            errors.append("missing formal per-image metrics")
+            errors.append("missing per-image metrics")
         metrics_path = output / "metrics.jsonl"
         if not metrics_path.is_file():
             errors.append("missing epoch metrics")
@@ -397,13 +416,34 @@ def status(experiment: str) -> list[dict]:
     return rows
 
 
+def list_methods() -> None:
+    print(f"{'method':14s} {'epochs':>6s} {'batch':>5s} {'precision':10s} environment")
+    for method in METHODS.values():
+        precision = "AMP" if method.amp else "FP32"
+        print(f"{method.name:14s} {method.epochs:6d} {method.batch_size:5d} "
+              f"{precision:10s} {method.environment}")
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__); sub = parser.add_subparsers(dest="action", required=True)
-    run = sub.add_parser("run"); run.add_argument("--experiment", required=True)
-    run.add_argument("--models", default=",".join(METHODS)); run.add_argument("--seeds", default=",".join(map(str, SEEDS)))
-    run.add_argument("--gpus", default="0"); run.add_argument("--jobs", type=int, default=1)
-    run.add_argument("--resume", action="store_true"); run.add_argument("--dry-run", action="store_true")
-    run.add_argument("--smoke", action="store_true"); run.add_argument("--min-free-gb", type=float, default=50)
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("list", help="show available methods and their default runtime settings")
+    check = sub.add_parser("preflight", help="check data, environments, weights, disk, and GPUs")
+    check.add_argument("--models", default="all")
+    check.add_argument("--min-free-gb", type=float, default=50)
+    check.add_argument("--no-gpu", action="store_true")
+    check.add_argument("--verify-data", action="store_true", help="hash every dataset file")
+    run = sub.add_parser("run", help="train and evaluate one or more methods")
+    run.add_argument("--experiment", required=True)
+    run.add_argument("--models", default="all")
+    run.add_argument("--seeds", default=",".join(map(str, SEEDS)))
+    run.add_argument("--gpus", default="0")
+    run.add_argument("--jobs", type=int, default=1)
+    run.add_argument("--resume", action="store_true")
+    run.add_argument("--dry-run", action="store_true", help="print commands without checking or running them")
+    run.add_argument("--smoke", action="store_true")
+    run.add_argument("--min-free-gb", type=float, default=50)
+    run.add_argument("--verify-data", action="store_true", help="hash every dataset file before starting")
     run.add_argument("--no-predictions", action="store_true")
     for name in ("status", "audit", "summarize"):
         command = sub.add_parser(name); command.add_argument("--experiment", required=True)
@@ -412,6 +452,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     args = build_parser().parse_args()
+    if args.action == "list":
+        list_methods(); return
+    if args.action == "preflight":
+        models = list(METHODS) if args.models == "all" else parse_list(args.models, set(METHODS))
+        print(json.dumps(preflight(models, args.min_free_gb, require_gpu=not args.no_gpu,
+                                   verify_data=args.verify_data), indent=2))
+        return
     if args.action == "status":
         print(json.dumps(status(args.experiment), indent=2)); return
     if args.action == "summarize":
@@ -424,8 +471,11 @@ def main() -> None:
         return
     models = list(METHODS) if args.models == "all" else parse_list(args.models, set(METHODS))
     seeds = [int(value) for value in parse_list(args.seeds)]
-    if any(seed not in SEEDS for seed in seeds): raise ValueError(f"formal seeds must be in {SEEDS}")
-    gpus = parse_list(args.gpus); preflight_report = preflight(models, args.min_free_gb, require_gpu=not args.dry_run)
+    if any(seed not in SEEDS for seed in seeds): raise ValueError(f"protocol seeds must be in {SEEDS}")
+    gpus = parse_list(args.gpus)
+    preflight_report = ({"skipped": True, "reason": "dry-run only"} if args.dry_run else
+                        preflight(models, args.min_free_gb, require_gpu=True,
+                                  verify_data=args.verify_data))
     if args.jobs < 1:
         raise ValueError("--jobs must be positive")
     if args.jobs > len(gpus):

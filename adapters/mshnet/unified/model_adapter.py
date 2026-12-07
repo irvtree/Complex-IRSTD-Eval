@@ -1,4 +1,4 @@
-"""Exact MSHNet-PConv(4,3) adapter used by the PConv mask experiments."""
+"""MSHNet adapter with the optional PConv ablation used by this benchmark."""
 
 from __future__ import annotations
 
@@ -9,8 +9,9 @@ import torch
 from torch import nn
 
 HERE = Path(__file__).resolve().parent
-PCONV_ROOT = HERE.parent
-MSHNET_ROOT = PCONV_ROOT / "mshnet_official"
+ROOT = HERE.parents[2]
+MSHNET_ROOT = HERE.parent
+PCONV_ROOT = ROOT / "third_party/pconv_sd_loss"
 
 
 def _load_module(name: str, path: Path):
@@ -49,7 +50,7 @@ class PinwheelResidualBlock(nn.Module):
         return self.relu(output + residual)
 
 
-def build_model(variant: str = "pconv") -> nn.Module:
+def build_model(variant: str = "mshnet") -> nn.Module:
     model = MSHNet(3)
     if variant == "pconv":
         model.encoder_0 = nn.Sequential(PinwheelResidualBlock(16))

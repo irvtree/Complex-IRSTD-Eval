@@ -22,7 +22,7 @@ def test_dataset_train_and_val() -> None:
 
 
 def test_official_p43_structure() -> None:
-    model = build_model()
+    model = build_model("pconv")
     layers = [module for module in model.modules() if isinstance(module, PConv)]
     assert len(layers) == 2
     assert layers[0].cw.conv.weight.shape[-1] == 4
@@ -39,7 +39,7 @@ def test_mshnet_variant_has_no_pconv_layers() -> None:
 
 
 def test_model_and_sdm_backward() -> None:
-    model = build_model()
+    model = build_model("pconv")
     image = torch.randn(1, 3, 64, 64)
     target = torch.zeros(1, 1, 64, 64)
     target[:, :, 30:33, 30:33] = 1

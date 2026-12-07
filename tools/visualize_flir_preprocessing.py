@@ -14,8 +14,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "datasets/FLIR_ADAS"
-SOURCE = ROOT / "datasets/archive/images_thermal_val"
+FLIR_ROOT = Path(os.environ.get("FLIR_DATA_ROOT", ROOT / "datasets/FLIR_ADAS"))
+DATA = FLIR_ROOT
+SOURCE = FLIR_ROOT / "raw/images_thermal_val"
 OUT = Path(os.environ.get("IRSTD_VISUALIZATION_OUT", ROOT / "outputs/flir_preprocessing_examples"))
 EXPORT = ROOT / "figures/flir_preprocessing_typical_samples"
 

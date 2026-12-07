@@ -21,9 +21,12 @@ from scipy import ndimage
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_SOURCE = ROOT / "datasets/archive/images_thermal_val"
-DEFAULT_ANNOTATIONS = ROOT / "datasets/FLIR_ADAS/processed/annotations/instances_val.json"
-DEFAULT_YOLO_LABELS = ROOT / "datasets/FLIR_ADAS/processed/yolo/labels/val"
+FLIR_ROOT = Path(
+    os.environ.get("FLIR_DATA_ROOT", ROOT / "datasets/FLIR_ADAS")
+).expanduser()
+DEFAULT_SOURCE = FLIR_ROOT / "raw/images_thermal_val"
+DEFAULT_ANNOTATIONS = FLIR_ROOT / "processed/annotations/instances_val.json"
+DEFAULT_YOLO_LABELS = FLIR_ROOT / "processed/yolo/labels/val"
 EXPECTED_IMAGES = 1144
 EXPECTED_SIZE = (640, 512)
 METHODS = (

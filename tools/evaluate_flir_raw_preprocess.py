@@ -24,9 +24,8 @@ from finalize_flir_run import filtered_predictions
 
 ENV_ROOT = Path(os.environ.get("IRSTD_ENV_ROOT", Path.home() / "anaconda3/envs"))
 MODELS = ("yolov8", "dqdetr", "rtdetr")
-BASELINE_RUN_ID = "flir_v2_seed42_20260713_182806"
-BASELINE_METRICS = ROOT / "logs/queue" / BASELINE_RUN_ID / "final_metrics.json"
-BASELINE_GT = ROOT / "datasets/FLIR_ADAS/processed/annotations/instances_val.json"
+FLIR_ROOT = Path(os.environ.get("FLIR_DATA_ROOT", ROOT / "datasets/FLIR_ADAS"))
+BASELINE_GT = FLIR_ROOT / "processed/annotations/instances_val.json"
 EXPECTED_IMAGES = 1144
 CONFIDENCE = 0.001
 MAX_DET = 300
@@ -282,8 +281,8 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--variant", type=Path, required=True)
     parser.add_argument("--run-id", required=True)
-    parser.add_argument("--baseline-run-id", default=BASELINE_RUN_ID)
-    parser.add_argument("--baseline-metrics", type=Path, default=BASELINE_METRICS)
+    parser.add_argument("--baseline-run-id", required=True)
+    parser.add_argument("--baseline-metrics", type=Path, required=True)
     parser.add_argument("--models", nargs="+", choices=MODELS, default=list(MODELS))
     parser.add_argument("--gpus", default="6", help="comma-separated physical GPU IDs")
     parser.add_argument("--parallel", action="store_true")
