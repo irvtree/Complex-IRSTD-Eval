@@ -12,7 +12,10 @@ venv/
 # Fetched upstream repositories and separately distributed datasets
 /models/
 /third_party/
-/datasets/
+/data/source_datasets/
+/data/IRSTD_Combined/
+/data/IRSTD_Combined_512/
+/data/FLIR_ADAS/
 
 # Runtime artifacts
 /logs/
@@ -20,7 +23,7 @@ venv/
 /runs/
 /reports/
 /weights/
-/dataset_metadata/irstd_combined_512/checksums.sha256
+/data/metadata/irstd_combined_512/checksums.sha256
 /checkpoints/
 /predictions/
 

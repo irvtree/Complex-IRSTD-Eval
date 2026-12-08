@@ -1,0 +1,7 @@
+{
+  "yolov8": {"url": "https://github.com/ultralytics/ultralytics.git", "commit": "6e43d1e1e5db72afbf686dee6745669bcb124b0a", "destination": "models/yolov8"},
+  "yolov8_pconv": {"url": "https://github.com/ultralytics/ultralytics.git", "commit": "6e43d1e1e5db72afbf686dee6745669bcb124b0a", "destination": "models/yolov8_pconv"},
+  "dq_detr": {"url": "https://github.com/hoiliu-0801/DQ-DETR.git", "commit": "6c7b0290bbe43c56d9c289392d086d07b06bba65", "destination": "models/dq_detr"},
+  "rt_detr": {"url": "https://github.com/lyuwenyu/RT-DETR.git", "commit": "1c8ac3f7ba84f14bd5651ab7b1b70d69a5f55f47", "destination": "models/rt_detr"},
+  "fieldscale": {"url": "https://github.com/hyeonjaegil/fieldscale.git", "commit": "61188a5cb9f2b116bc2989d95d3a6e12d7649112", "destination": "third_party/fieldscale"}
+}

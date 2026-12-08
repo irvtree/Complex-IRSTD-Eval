@@ -1,0 +1,15 @@
+{
+    "alcnet": {"url": "https://github.com/YimianDai/open-alcnet.git", "commit": "5f71be58e2b703505005a75edbdf780647540fee", "destination": "models/alcnet"},
+    "isnet": {"url": "https://github.com/RuiZhang97/ISNet.git", "commit": "c5a7548a9abca04208fdf7bd5a5ee97e33cc056d", "destination": "models/isnet"},
+    "dnanet": {"url": "https://github.com/YeRen123455/Infrared-Small-Target-Detection.git", "commit": "21584be00d19bc3080c78deee0953af250bed99b", "destination": "models/dnanet"},
+    "uiunet": {"url": "https://github.com/danfenghong/IEEE_TIP_UIU-Net.git", "commit": "625023aae55fed804460fb275fcec222f2c9c442", "destination": "models/uiunet"},
+    "sctransnet": {"url": "https://github.com/xdFai/SCTransNet.git", "commit": "e0276283794e9a54db334c2105f6e70107312202", "destination": "models/sctransnet"},
+    "mim_istd": {"url": "https://github.com/txchen-USTC/MiM-ISTD.git", "commit": "b1cace9bf4c682456b351682f608d4f3e701e42d", "destination": "models/mim_istd"},
+    "drpca_net": {"url": "https://github.com/GrokCV/DRPCA-Net.git", "commit": "fe8250cf483674653ab38db31cee214d2a82b081", "destination": "models/drpca_net"},
+    "bgm": {"url": "https://github.com/ZhihaoMa123/BGM.git", "commit": "1d4f1f46dd6bc8afa5c8b20733979b548a56e2a9", "destination": "models/bgm"},
+    "sam_spl": {"url": "https://github.com/fuyimin96/SAM-SPL.git", "commit": "1bde7b510ba00eb0ba92a8705f37bac298070e66", "destination": "models/sam_spl"},
+    "dhif": {"url": "https://github.com/TinaLRJ/DHiF.git", "commit": "06862c844bc16a3b5ee0d0019e5ae24f0f1bb4e7", "destination": "models/dhif"},
+    "durd": {"url": "https://github.com/haofan72/DURD.git", "commit": "72dc5eb6812bdbfb3b013e1cee856d5398111171", "destination": "models/durd"},
+    "pconv_source": {"url": "https://github.com/JN-Yang/PConv-SDloss-Data.git", "commit": "a801f043c83f73aa9af9ab2f689e59ebef928fc4", "destination": "third_party/pconv_sd_loss"},
+    "mshnet": {"url": "https://github.com/Lliu666/MSHNet.git", "commit": "7c5194b8caeb3329ba8a67c75a6928d4dbeb3582", "destination": "models/mshnet"}
+}

@@ -1,0 +1,6 @@
+path: data/IRSTD_Combined_512
+train: images/train
+val: images/val
+nc: 1
+names:
+  0: target
